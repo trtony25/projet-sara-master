@@ -1,0 +1,27 @@
+# ─────────────────────────────────────────────
+#  SARA — Dépendances Python
+# ─────────────────────────────────────────────
+#
+#  IMPORTANT — PyTorch doit être installé séparément AVANT ce fichier.
+#  Utilisez le script fourni selon votre OS :
+#
+#    Windows  →  setup_gpu.bat
+#    Linux    →  bash setup_gpu.sh
+#
+#  Sans GPU (CPU uniquement) :
+#    pip install torch torchvision
+#
+# ─────────────────────────────────────────────
+
+huggingface_hub>=0.20.0
+ultralytics>=8.0.0
+opencv-python>=4.8.0
+numpy>=1.24.0
+PyYAML>=6.0
+onnxruntime>=1.15.0
+fastapi>=0.100.0
+uvicorn>=0.23.0
+python-multipart>=0.0.6
+websockets>=11.0
+fpdf2>=2.7.0
+roboflow>=1.0.0

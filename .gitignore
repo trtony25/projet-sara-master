@@ -1,0 +1,37 @@
+__pycache__/
+*.pyc
+*.pyo
+
+# Environnement virtuel
+.venv/
+venv/
+
+# Variables d'environnement
+.env
+
+# Modèles (téléchargés automatiquement via setup_gpu.bat ou au démarrage)
+yolo*.pt
+models/
+
+# Datasets (téléchargés via Roboflow)
+data/
+
+# Runs ultralytics (training output, tensorboard)
+runs/
+
+# Logs SARA
+logs/
+
+# Exports
+*.onnx
+*.engine
+
+# Assets générés au runtime
+assets/*.wav
+
+# Debug
+debug_model.py
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SARA — Dashboard</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0d0d0f;
+    --surface: #16181c;
+    --border: #2a2d35;
+    --accent: #e53e3e;
+    --accent2: #3182ce;
+    --ok: #38a169;
+    --warn: #ed8936;
+    --text: #e2e8f0;
+    --muted: #718096;
+    --font: 'Segoe UI', system-ui, sans-serif;
+  }
+  body { background: var(--bg); color: var(--text); font-family: var(--font); min-height: 100vh; }
+
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 24px; border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  header h1 { font-size: 1.2rem; font-weight: 700; letter-spacing: 0.05em; }
+  .badge {
+    font-size: 0.7rem; padding: 2px 8px; border-radius: 999px; font-weight: 600;
+    background: var(--ok); color: #fff; margin-left: auto;
+  }
+  .badge.alert { background: var(--accent); }
+  .badge.offline { background: var(--muted); }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    grid-template-rows: auto 1fr;
+    gap: 16px; padding: 16px; max-width: 1400px; margin: 0 auto;
+  }
+
+  /* Fix 9 — Responsive */
+  @media (max-width: 768px) {
+    .grid { grid-template-columns: 1fr; }
+    .stats-row { grid-template-columns: repeat(2, 1fr) !important; }
+  }
+  @media (max-width: 400px) {
+    .stats-row { grid-template-columns: 1fr 1fr !important; }
+    header h1 { font-size: 1rem; }
+  }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px;
+  }
+  .card-title { font-size: 0.7rem; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.1em; color: var(--muted); margin-bottom: 12px; }
+
+  /* Stats row */
+  .stats-row {
+    grid-column: 1 / -1;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+  }
+  .stat-val { font-size: 2rem; font-weight: 700; line-height: 1; }
+  .stat-val.danger { color: var(--accent); }
+  .stat-sub { font-size: 0.75rem; color: var(--muted); margin-top: 4px; }
+
+  /* Video feed */
+  #feed-wrap {
+    position: relative; background: #000; border-radius: 8px; overflow: hidden;
+    aspect-ratio: 4/3;
+  }
+  #feed { width: 100%; height: 100%; object-fit: contain; display: block; }
+  #feed-placeholder {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 8px;
+    color: var(--muted); font-size: 0.85rem; text-align: center; padding: 16px;
+  }
+  #feed-placeholder.error { color: var(--accent); }
+  .spinner {
+    width: 32px; height: 32px; border: 3px solid var(--border);
+    border-top-color: var(--accent2); border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Chart */
+  #chart { width: 100%; height: 80px; display: block; }
+
+  /* Detections list */
+  #det-list { list-style: none; display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; }
+  #det-list li {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--bg); border-radius: 6px; padding: 8px 10px;
+    font-size: 0.8rem; border-left: 3px solid var(--accent);
+  }
+  #det-list li .cls { font-weight: 700; text-transform: uppercase; flex: 1; }
+  /* Fix 2 — Couleur confidence dynamique */
+  #det-list li .conf-high { color: var(--ok); font-weight: 600; }
+  #det-list li .conf-mid  { color: var(--warn); font-weight: 600; }
+  #det-list li .conf-low  { color: var(--accent); font-weight: 600; }
+  #det-list li .ts { color: var(--muted); font-size: 0.7rem; }
+  #det-list .empty { color: var(--muted); font-style: italic; padding: 12px 0; text-align: center; width: 100%; }
+
+  /* Connection log */
+  #log { font-size: 0.72rem; color: var(--muted); font-family: monospace; max-height: 90px; overflow-y: auto; }
+  #log p { padding: 1px 0; }
+  #log p.err { color: #fc8181; }
+  #log p.ok { color: var(--ok); }
+
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div style="width:10px;height:10px;border-radius:50%;background:var(--accent);flex-shrink:0" id="dot"></div>
+  <h1>SARA — Surveillance Dashboard</h1>
+  <span class="badge offline" id="status-badge">Connexion…</span>
+</header>
+
+<div class="grid">
+
+  <!-- Stats -->
+  <div class="stats-row">
+    <div class="card">
+      <div class="card-title">Armes détectées</div>
+      <!-- Fix 1 — pas de classe danger par défaut -->
+      <div class="stat-val" id="s-weapons">—</div>
+      <div class="stat-sub">frame courante</div>
+    </div>
+    <div class="card">
+      <div class="card-title">FPS pipeline</div>
+      <div class="stat-val" id="s-fps">—</div>
+      <div class="stat-sub">frames/sec lissé</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Total détections</div>
+      <div class="stat-val" id="s-total">—</div>
+      <div class="stat-sub">session courante</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Device</div>
+      <div class="stat-val" id="s-device" style="font-size:1.2rem;padding-top:6px">—</div>
+      <div class="stat-sub" id="s-frames">frame #—</div>
+    </div>
+  </div>
+
+  <!-- Video feed -->
+  <div class="card" style="padding:0;overflow:hidden">
+    <div id="feed-wrap">
+      <img id="feed" alt="Flux vidéo SARA" style="display:none">
+      <div id="feed-placeholder">
+        <div class="spinner" id="feed-spinner"></div>
+        <span id="feed-msg">En attente du flux vidéo…</span>
+      </div>
+    </div>
+    <!-- History chart -->
+    <div style="padding:12px 16px 8px">
+      <div class="card-title">Historique détections</div>
+      <canvas id="chart"></canvas>
+    </div>
+  </div>
+
+  <!-- Right column -->
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <!-- Detections list -->
+    <div class="card" style="flex:1">
+      <div class="card-title">Détections récentes</div>
+      <ul id="det-list"><li class="empty">Aucune détection</li></ul>
+    </div>
+    <!-- Log -->
+    <div class="card">
+      <div class="card-title">Journal connexion</div>
+      <div id="log"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const BASE = location.origin.replace(/^http/, 'ws');
+let statsWs, framesWs, statsRetry = 0, framesRetry = 0;
+const MAX_RETRY_DELAY = 8000;
+
+const $ = id => document.getElementById(id);
+
+// Fix 8 — Cache DOM references utilisées dans les hot paths
+const badge      = $('status-badge');
+const dot        = $('dot');
+const elWeapons  = $('s-weapons');
+const elFps      = $('s-fps');
+const elTotal    = $('s-total');
+const elDevice   = $('s-device');
+const elFrames   = $('s-frames');
+const elDetList  = $('det-list');
+const elLog      = $('log');
+const elFeed     = $('feed');
+const elPlaceholder = $('feed-placeholder');
+const elSpinner  = $('feed-spinner');
+const elFeedMsg  = $('feed-msg');
+
+// Fix 6 — Lire les couleurs depuis les CSS vars pour le canvas
+const cssVars = getComputedStyle(document.documentElement);
+const COLOR_ACCENT  = cssVars.getPropertyValue('--accent').trim();   // #e53e3e
+const COLOR_BORDER  = cssVars.getPropertyValue('--border').trim();   // #2a2d35
+
+// Fix 3 — Web Audio pour le bip d'alerte (aucune dépendance fichier)
+let audioCtx = null;
+function playAlert() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+    osc.start(audioCtx.currentTime);
+    osc.stop(audioCtx.currentTime + 0.25);
+  } catch (_) {}
+}
+
+// ── Logging ──────────────────────────────────────
+function log(msg, cls = '') {
+  const el = document.createElement('p');
+  if (cls) el.className = cls;
+  el.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  elLog.prepend(el);
+  while (elLog.children.length > 30) elLog.lastChild.remove();
+}
+
+// ── Stats WebSocket ───────────────────────────────
+function connectStats() {
+  statsWs = new WebSocket(`${BASE}/ws/stream`);
+  statsWs.onopen = () => {
+    statsRetry = 0;
+    badge.textContent = 'Connecté';
+    badge.className = 'badge';
+    dot.style.background = 'var(--ok)';
+    log('Stats connectées', 'ok');
+  };
+  statsWs.onmessage = e => {
+    // Fix 5 — JSON.parse sécurisé
+    let d;
+    try { d = JSON.parse(e.data); } catch (_) { log('JSON invalide reçu', 'err'); return; }
+    updateStats(d);
+  };
+  statsWs.onerror = () => log('Erreur WebSocket stats', 'err');
+  statsWs.onclose = () => {
+    badge.textContent = 'Déconnecté';
+    badge.className = 'badge offline';
+    dot.style.background = 'var(--accent)';
+    log('Stats déconnectées — reconnexion…', 'err');
+    const delay = Math.min(1000 * 2 ** statsRetry++, MAX_RETRY_DELAY);
+    setTimeout(connectStats, delay);
+  };
+}
+
+// ── Frames WebSocket ──────────────────────────────
+// Fix 7 — Timeout vidéo : message d'erreur si pas de frame après 8s
+let videoTimeout = setTimeout(() => {
+  elSpinner.style.display = 'none';
+  elPlaceholder.classList.add('error');
+  elFeedMsg.textContent = 'Flux vidéo indisponible — vérifiez que main.py tourne';
+}, 8000);
+
+function connectFrames() {
+  framesWs = new WebSocket(`${BASE}/ws/frames`);
+  framesWs.onopen = () => { framesRetry = 0; log('Flux vidéo connecté', 'ok'); };
+  framesWs.onmessage = e => {
+    // Fix 7 — Annuler le timeout dès la 1ère frame
+    if (videoTimeout) { clearTimeout(videoTimeout); videoTimeout = null; }
+    elFeed.src = 'data:image/jpeg;base64,' + e.data;
+    elFeed.style.display = 'block';
+    elPlaceholder.style.display = 'none';
+  };
+  framesWs.onerror = () => log('Erreur WebSocket frames', 'err');
+  framesWs.onclose = () => {
+    log('Flux vidéo déconnecté — reconnexion…', 'err');
+    elFeed.style.display = 'none';
+    elPlaceholder.style.display = 'flex';
+    elPlaceholder.classList.remove('error');
+    elSpinner.style.display = '';
+    elFeedMsg.textContent = 'En attente du flux vidéo…';
+    const delay = Math.min(1000 * 2 ** framesRetry++, MAX_RETRY_DELAY);
+    setTimeout(connectFrames, delay);
+  };
+}
+
+// Fix 3 — Tracker la transition 0 → N armes pour le bip
+let prevWeapons = 0;
+
+// ── Stats update ──────────────────────────────────
+function updateStats(d) {
+  const n = d.n_weapons || 0;
+
+  // Fix 1 — classe danger seulement si n > 0
+  elWeapons.textContent = n;
+  elWeapons.className = 'stat-val' + (n > 0 ? ' danger' : '');
+
+  elFps.textContent   = (d.fps || 0).toFixed(1);
+  elTotal.textContent = d.total_detections || 0;
+  elDevice.textContent = (d.device || 'cpu').toUpperCase();
+  elFrames.textContent = `frame #${d.frame_count || 0}`;
+
+  badge.textContent = n > 0 ? `⚠ ${n} ARME${n > 1 ? 'S' : ''}` : 'Connecté';
+  badge.className   = 'badge' + (n > 0 ? ' alert' : '');
+
+  // Fix 3 — Bip uniquement à la transition 0→N
+  if (n > 0 && prevWeapons === 0) playAlert();
+  prevWeapons = n;
+
+  // Fix 4 — Titre de page dynamique
+  document.title = n > 0
+    ? `⚠ ALERTE — ${n} ARME${n > 1 ? 'S' : ''} — SARA`
+    : 'SARA — Dashboard';
+
+  drawChart(d.history || []);
+  updateDetList(d.last_detections || []);
+}
+
+// ── Chart ─────────────────────────────────────────
+function drawChart(history) {
+  const canvas = $('chart');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.clientWidth;
+  const H = 80;
+  canvas.width = W;
+  canvas.height = H;
+
+  if (history.length < 2) return;
+  const max = Math.max(...history, 1);
+  const step = W / (history.length - 1);
+
+  ctx.beginPath();
+  history.forEach((v, i) => {
+    const x = i * step;
+    const y = H - 2 - (v / max) * (H - 6);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  // Fix 6 — CSS vars au lieu de codes couleur hardcodés
+  ctx.strokeStyle = COLOR_ACCENT;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Fill under
+  ctx.lineTo((history.length - 1) * step, H);
+  ctx.lineTo(0, H);
+  ctx.closePath();
+  ctx.fillStyle = COLOR_ACCENT + '1f'; // ~12% opacité via hex alpha
+  ctx.fill();
+
+  // Zero line
+  ctx.beginPath();
+  ctx.moveTo(0, H - 2);
+  ctx.lineTo(W, H - 2);
+  ctx.strokeStyle = COLOR_BORDER;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+// ── Detections list ───────────────────────────────
+function updateDetList(dets) {
+  if (!dets.length) {
+    elDetList.innerHTML = '<li class="empty">Aucune détection récente</li>';
+    return;
+  }
+  // Fix 2 — Classe confidence dynamique selon le seuil
+  elDetList.innerHTML = dets.slice(0, 8).map(d => {
+    const pct = d.confidence * 100;
+    const confClass = pct >= 80 ? 'conf-high' : pct >= 60 ? 'conf-mid' : 'conf-low';
+    let ts = '';
+    try { ts = d.timestamp ? new Date(d.timestamp).toLocaleTimeString() : ''; } catch (_) {}
+    return `<li>
+      <span class="cls">${d.class}</span>
+      <span class="${confClass}">${pct.toFixed(0)}%</span>
+      <span class="ts">${ts}</span>
+    </li>`;
+  }).join('');
+}
+
+// Fix 10 — Fermeture propre des WebSockets
+window.addEventListener('beforeunload', () => {
+  statsWs?.close();
+  framesWs?.close();
+});
+
+// ── Start ─────────────────────────────────────────
+connectStats();
+connectFrames();
+</script>
+</body>
+</html>

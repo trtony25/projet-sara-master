@@ -1,0 +1,18 @@
+# SARA — Configuration dataset pour fine-tuning YOLOv8
+#
+# Utilisé UNIQUEMENT par training/train.py lors du réentraînement.
+# Le modèle par défaut (HuggingFace Firearm_Detection_Yolov8n) détecte
+# une seule classe générique "Gun" — aucun dataset requis pour l'utilisation normale.
+#
+# Pour fine-tuner sur vos propres classes, modifiez nc et names ci-dessous
+# et fournissez votre dataset dans data/weapon_dataset/.
+
+path: data/weapon_dataset
+train: train/images
+val: valid/images
+test: test/images
+
+# Classe unique "Gun" — cohérent avec le modèle HuggingFace par défaut
+nc: 1
+names:
+  0: Gun

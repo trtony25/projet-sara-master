@@ -1,0 +1,126 @@
+# SARA — Configuration principale
+# Système Autonome de Reconnaissance d'Armes
+# Toutes les valeurs ont des défauts raisonnables — ne modifier que ce dont vous avez besoin.
+
+# ─────────────────────────────────────────────
+#  Modèle de détection principal
+# ─────────────────────────────────────────────
+model:
+  # Modèle pré-entraîné HuggingFace (téléchargé automatiquement au premier démarrage)
+  # Pour utiliser votre propre modèle fine-tuné : remplacer par "models/trained/best.pt"
+  weights_path: "models/pretrained/firearm_detection.pt"
+  fallback_weights: "models/pretrained/firearm_detection.pt"
+
+  confidence_threshold: 0.25  # Seuil de confiance minimum (0.0–1.0)
+  iou_threshold: 0.45         # Seuil NMS — réduire pour moins de suppressions (0.0–1.0)
+  device: "auto"              # "cpu" | "cuda:0" | "auto" (détecte CUDA automatiquement)
+
+  # Classes du modèle HuggingFace Firearm_Detection_Yolov8n
+  # Toutes les armes à feu sont regroupées sous la classe "Gun"
+  weapon_classes:
+    - "Gun"
+
+  # ByteTrack : assigne un ID stable à chaque arme entre frames
+  # Réduit les faux positifs transitoires (détections isolées sur 1 frame)
+  tracking_enabled: false
+
+  # Skip inférence si le mouvement moyen (absdiff) est inférieur à ce seuil
+  # Économise 30-50% de CPU sur scènes statiques. Mettre à 0 pour désactiver.
+  motion_threshold: 2.0
+
+  # Watchdog : thread toutes les 30s qui recharge le modèle si l'inférence plante
+  watchdog_enabled: true
+
+
+# ─────────────────────────────────────────────
+#  Détection générale (objets non-armes, contours verts)
+# ─────────────────────────────────────────────
+general_detection:
+  enabled: false              # Désactivé par défaut (économie CPU)
+  weights_path: "models/pretrained/yolov8n.pt"
+  confidence_threshold: 0.5
+  run_every_n_frames: 3       # S'exécute 1 frame sur 3 pour limiter la charge CPU
+
+
+# ─────────────────────────────────────────────
+#  Flux vidéo
+# ─────────────────────────────────────────────
+stream:
+  source: 0                   # 0 = webcam par défaut
+                              # ou chemin fichier : "data/raw/video.mp4"
+                              # ou flux RTSP   : "rtsp://192.168.1.10:554/stream"
+  fps_target: 25
+  resolution:
+    width: 640
+    height: 480
+  buffer_size: 1              # Taille du buffer OpenCV (1 = frame la plus récente uniquement)
+
+  # Reconnexion automatique si la source vidéo se coupe (caméra IP, USB débranché…)
+  max_retries: 5              # Nombre de tentatives avant abandon
+  reconnect_backoff: 1.0      # Délai de base en secondes (doublé à chaque tentative, max 16s)
+
+
+# ─────────────────────────────────────────────
+#  Système d'alertes
+# ─────────────────────────────────────────────
+alert:
+  enabled: true
+
+  # Fichier WAV joué lors d'une détection
+  # Généré automatiquement si absent — aucun fichier audio externe requis
+  sound_file: "assets/alert.wav"
+
+  visual: true                # Overlay vidéo (bannière + boîtes)
+
+  # Cooldown dynamique selon nombre d'armes :
+  #   1 arme  → cooldown_seconds
+  #   2 armes → 3s
+  #   3+ armes → 1s
+  cooldown_seconds: 5
+
+  # Thème visuel de l'overlay
+  # "normal"   — boîtes rouges/vertes, bannière rouge
+  # "night"    — palette cyan/ambre pour faible luminosité
+  # "high_vis" — jaune fluo, haute visibilité
+  # Changeable en runtime avec la touche T
+  theme: "normal"
+
+  # Mode persistant : le son se répète automatiquement tant qu'une arme est visible
+  # En mode normal (false), une seule alerte par cooldown
+  persistent: false
+
+
+# ─────────────────────────────────────────────
+#  Journalisation et forensique
+# ─────────────────────────────────────────────
+logging:
+  output_dir: "logs"
+  level: "INFO"               # "DEBUG" | "INFO" | "WARNING" | "ERROR"
+
+  # Sauvegarder une image JPEG pour chaque frame contenant une arme
+  save_frames: false
+  frame_output_dir: "logs/frames"
+
+  # Enregistrer un clip vidéo MP4 autour de chaque détection
+  # Contient les N secondes AVANT et M secondes APRÈS la détection
+  clip_enabled: false
+  clip_pre_seconds: 3
+  clip_post_seconds: 5
+
+
+# ─────────────────────────────────────────────
+#  Webhooks (notifications externes)
+# ─────────────────────────────────────────────
+webhook:
+  enabled: false
+
+  # URL appelée en POST JSON à chaque détection d'arme
+  # Compatible Slack incoming webhooks, n8n, Zapier, SIEM, etc.
+  url: ""
+
+  # Clé HMAC-SHA256 pour signer le payload (header X-SARA-Signature)
+  # Laisser vide pour désactiver la signature
+  secret: ""
+
+  # Confiance minimum pour déclencher le webhook (évite le spam sur faux positifs)
+  min_confidence: 0.6
